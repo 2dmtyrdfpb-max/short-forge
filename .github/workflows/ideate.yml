@@ -1,0 +1,61 @@
+name: ideate
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate-ideas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install google-genai gspread google-auth
+
+      - name: Generate 30 ideas and push to Google Sheets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: |
+          python - << 'EOF'
+          import json
+          import os
+          import gspread
+          from google import genai
+          from google.oauth2.service_account import Credentials
+
+          client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+          prompt = (
+              "Give exactly 30 short, engaging YouTube Shorts video ideas. "
+              "Return ONLY a JSON array of 30 strings, with no markdown or extra text."
+          )
+          response = client.models.generate_content(
+              model="gemini-2.5-flash",
+              contents=prompt,
+          )
+          raw = response.text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+          ideas = json.loads(raw)[:30]
+
+          sa_info = json.loads(os.environ["GOOGLE_SA_JSON"])
+          scopes = ["[https://www.googleapis.com/auth/spreadsheets](https://www.googleapis.com/auth/spreadsheets)"]
+          creds = Credentials.from_service_account_info(sa_info, scopes=scopes)
+          gc = gspread.authorize(creds)
+
+          sh = gc.open_by_key(os.environ["SHEET_ID"])
+          ws = sh.worksheet("QUEUE")
+
+          existing = ws.get_all_values()
+          if not existing:
+              ws.append_row(["Idea", "Status"])
+
+          rows = [[idea, "IDEA"] for idea in ideas]
+          ws.append_rows(rows, value_input_option="USER_ENTERED")
+          print(f"Added {len(rows)} rows with status IDEA.")
+          EOF
