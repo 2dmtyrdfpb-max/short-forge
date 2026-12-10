@@ -34,31 +34,32 @@ jobs:
           client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
           prompt = (
               "Give exactly 30 short, engaging YouTube Shorts video ideas. "
-              "Return ONLY a JSON array of 30 strings, with no markdown or extra text."
+              "Output one idea per line. Do not use numbers, bullets, quotes, or extra commentary."
           )
           response = client.models.generate_content(
               model="gemini-3.5-flash-lite",
               contents=prompt,
           )
-          raw = (
-              response.text.strip()
-              .removeprefix("```json")
-              .removeprefix("```")
-              .removesuffix("```")
-              .strip()
-          )
-          ideas = json.loads(raw)[:30]
+
+          ideas = []
+          for line in response.text.splitlines():
+              cleaned = line.strip().lstrip("-*•0123456789. ").strip()
+              if cleaned:
+                  ideas.append(cleaned)
+          ideas = ideas[:30]
+
+          if not ideas:
+              raise RuntimeError("No ideas returned from Gemini.")
 
           sa_info = json.loads(os.environ["GOOGLE_SA_JSON"])
-          scopes = ["[https://www.googleapis.com/auth/spreadsheets](https://www.googleapis.com/auth/spreadsheets)"]
+          scopes = ["https://www.googleapis.com/auth/spreadsheets"]
           creds = Credentials.from_service_account_info(sa_info, scopes=scopes)
           gc = gspread.authorize(creds)
 
           sh = gc.open_by_key(os.environ["SHEET_ID"])
           ws = sh.worksheet("QUEUE")
 
-          existing = ws.get_all_values()
-          if not existing:
+          if not ws.get_all_values():
               ws.append_row(["Idea", "Status"])
 
           rows = [[idea, "IDEA"] for idea in ideas]
