@@ -37,10 +37,16 @@ jobs:
               "Return ONLY a JSON array of 30 strings, with no markdown or extra text."
           )
           response = client.models.generate_content(
-              model="gemini-2.5-flash-lite",
+              model="gemini-3.5-flash-lite",
               contents=prompt,
           )
-          raw = response.text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+          raw = (
+              response.text.strip()
+              .removeprefix("```json")
+              .removeprefix("```")
+              .removesuffix("```")
+              .strip()
+          )
           ideas = json.loads(raw)[:30]
 
           sa_info = json.loads(os.environ["GOOGLE_SA_JSON"])
